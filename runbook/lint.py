@@ -14,6 +14,7 @@ from pathlib import Path
 
 from runbook.agent import BUDGET
 from runbook.docs import Section, parse, split
+from runbook.guard import CITATION
 
 SHORT = 80  # a section with less body than this rarely carries an answer on its own
 
@@ -63,6 +64,13 @@ def check(folder: str | Path) -> list[Problem]:
         if not sections:
             problems.append(Problem(path.name, "no sections at all, so nothing here can be found or cited"))
             continue
+        # Asked of the guard's own pattern rather than a second idea of what a name may hold, so
+        # the two cannot drift apart: a file the guard will not accept a citation for is one
+        # whose every answer gets rejected, and nothing else here would say why.
+        if not CITATION.fullmatch(f"[{sections[0].id}]"):
+            problems.append(
+                Problem(path.name, "the name cannot appear in a citation, so answers from it are rejected")
+            )
         if sections[0].doc == path.stem:
             problems.append(
                 Problem(path.name, "no '# Title' line, so it is named after the file in every citation")
