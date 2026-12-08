@@ -111,7 +111,13 @@ class Agent:
             return text
         if rank and room < MIN_ROOM:
             return None
-        return text[: max(room - len(MORE), MIN_ROOM)].rstrip() + MORE
+        # The floor used to apply to every section, so a trim with 210 characters of room came
+        # back 236 long: the budget it exists to hold was broken by the act of enforcing it.
+        # Only the top hit may go over, because something has to be there to answer from.
+        keep = room - len(MORE)
+        if rank == 0:
+            keep = max(keep, MIN_ROOM)
+        return text[:keep].rstrip() + MORE
 
     def _search(self, query: str, seen: dict[str, Section]) -> str:
         hits = self.index.search(query, k=self.results)
