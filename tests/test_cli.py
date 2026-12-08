@@ -26,7 +26,8 @@ def test_eval_passes_and_fails_on_the_threshold(capsys):
     assert main(["eval"]) == 0
     out = capsys.readouterr().out
     assert "Retrieval hit@3:" in out and "Guard: 15/15" in out
-    assert main(["eval", "--min", "1.01"]) == 1
+    # 1.0 is the top of the range and above what retrieval actually scores, so it fails.
+    assert main(["eval", "--min", "1"]) == 1
 
 
 def test_eval_fails_when_the_guard_gets_one_wrong(tmp_path, capsys):
