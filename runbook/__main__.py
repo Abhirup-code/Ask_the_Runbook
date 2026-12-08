@@ -84,7 +84,11 @@ def main(argv: list[str] | None = None, llm=None) -> int:
 
     # Linting reads the files itself: a folder worth linting may be one the index refuses.
     if args.command == "lint":
-        problems = lint.check(args.docs)
+        try:
+            problems = lint.check(args.docs)
+        except lint.NoRunbooks as exc:
+            print(exc, file=sys.stderr)
+            return 2
         print(lint.report(problems, args.docs))
         return 1 if problems else 0
 

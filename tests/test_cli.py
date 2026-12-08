@@ -125,9 +125,12 @@ def test_lint_exits_one_and_names_the_problem(tmp_path, capsys):
 
 
 def test_lint_reads_a_folder_the_index_would_refuse(tmp_path, capsys):
-    # An empty folder is an error for every other command; lint is how you find out why.
-    assert main(["--docs", str(tmp_path), "lint"]) == 0
-    assert "No problems found" in capsys.readouterr().out
+    # An empty folder is an error for every other command; lint is how you find out why, so it
+    # has to name the reason rather than report that it found nothing wrong.
+    assert main(["--docs", str(tmp_path), "lint"]) == 1
+    out = capsys.readouterr().out
+    assert "No problems found" not in out
+    assert "no .md files here" in out
 
 
 def test_ask_json_says_whether_it_abstained(capsys):

@@ -39,10 +39,24 @@ def _empty_headings(stem: str, markdown: str, sections: list[Section]) -> list[P
     return found
 
 
+class NoRunbooks(ValueError):
+    """Raised when there is nothing at the given path to lint."""
+
+
 def check(folder: str | Path) -> list[Problem]:
     """Every problem in a folder of runbooks, in file order."""
+    # glob() on a path that is not there yields nothing and raises nothing, so a typo in --docs
+    # came back as "No problems found in /tpyo." and exit 0. A linter that passes a folder it
+    # never read is the one answer it must never give.
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise NoRunbooks(f"{folder} is not a folder, so there are no runbooks to check")
     problems: list[Problem] = []
-    for path in sorted(Path(folder).glob("*.md")):
+    if not any(folder.glob("*.md")):
+        # Every other command refuses an empty folder, and lint is how you find out why, so
+        # saying "No problems found" was the one reply that could not help.
+        problems.append(Problem(str(folder), "no .md files here, so there is nothing to search or cite"))
+    for path in sorted(folder.glob("*.md")):
         markdown = path.read_text(encoding="utf-8")
         sections = split(path.stem, markdown)
         problems += _empty_headings(path.stem, markdown, sections)
