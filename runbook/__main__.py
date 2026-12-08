@@ -21,6 +21,19 @@ from runbook.search import Index
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def count(text: str) -> int:
+    """How many results to show. Zero sliced the list to nothing and the reply was then
+    "Nothing matched. The runbooks share no words with that question.", which blames the corpus
+    for what the flag did. A negative quietly dropped the last result instead."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be 1 or more, not {value}")
+    return value
+
+
 def fraction(text: str) -> float:
     """A coverage figure, which is a share and not a percentage.
 
@@ -88,7 +101,7 @@ def main(argv: list[str] | None = None, llm=None) -> int:
     )
     find = sub.add_parser("search", help="Show the best matching sections (no LLM needed)")
     find.add_argument("query")
-    find.add_argument("-k", type=int, default=5, help="How many sections to show (default 5)")
+    find.add_argument("-k", type=count, default=5, help="How many sections to show (default 5)")
     find.add_argument("--why", action="store_true", help="Show the line that matched, words in CAPITALS")
     find.add_argument("--terms", action="store_true", help="Show which query words earned each score")
     ev = sub.add_parser("eval", help="Measure retrieval and the guard (no LLM needed)")
