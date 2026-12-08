@@ -30,6 +30,11 @@ DURATION = re.compile(
 )
 SECONDS = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
+# A model that is asked for a command usually writes it in a fenced block, not an inline span,
+# and only inline spans were looked at. An invented `kubectl delete pod --force` inside three
+# backticks walked straight past the one rule this module exists to enforce, while the same
+# command on one line was caught. Every line inside a fence is now a candidate command.
+CODE_FENCE = re.compile(r"^[ \t]*(?:```|~~~)[^\n]*\n(.*?)(?:^[ \t]*(?:```|~~~)|\Z)", re.MULTILINE | re.DOTALL)
 # Words that make a code span a command to run, rather than a name being quoted. A bare
 # `slo:sli_error:ratio_rate5m` or `checkout` is a metric or a service, and is checked as text.
 COMMANDS = frozenset(
@@ -69,11 +74,25 @@ def durations(text: str) -> dict[str, set[float]]:
     return found
 
 
+def _spans(text: str) -> list[str]:
+    """Every piece of code in the answer: inline spans, and each line of each fenced block.
+
+    A fence is read line by line because a block is usually several commands, and one of them
+    being invented is enough. A line continued with a trailing backslash joins the next one, so
+    a command split across lines is still compared as the single command it is.
+    """
+    found = list(CODE_SPAN.findall(text))
+    for block in CODE_FENCE.findall(text):
+        joined = block.replace("\\\n", " ")
+        found += [line for line in joined.splitlines() if line.strip()]
+    return found
+
+
 def commands(text: str) -> list[str]:
-    """Code spans that start with a command word, with their whitespace squeezed so that
+    """Code that starts with a command word, with its whitespace squeezed so that
     `kubectl  rollout   undo` and `kubectl rollout undo` compare equal."""
     found = []
-    for span in CODE_SPAN.findall(text):
+    for span in _spans(text):
         squeezed = " ".join(span.split())
         if squeezed and squeezed.split()[0].lower() in COMMANDS:
             found.append(squeezed)
