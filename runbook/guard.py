@@ -16,7 +16,11 @@ from dataclasses import dataclass, field
 
 from runbook.docs import Section
 
-CITATION = re.compile(r"\[([a-z0-9][a-z0-9._-]*#\d+)\]")
+# The id is the file's stem and a number, and a stem is whatever the file is called. Matching
+# only lowercase meant a runbook saved as Checkout-Latency.md produced [Checkout-Latency#0],
+# which this did not recognise as a citation at all: a perfectly cited answer was rejected with
+# "The answer cites no section", and the tool was useless to anyone who capitalises a filename.
+CITATION = re.compile(r"\[(\w[\w.\- ]*#\d+)\]")
 NUMBER = re.compile(r"(?<![\w.#-])\d+(?:[.,]\d+)*")
 LIST_MARKER = re.compile(r"^\s*\d+[.)]\s+", re.MULTILINE)
 DURATION = re.compile(
