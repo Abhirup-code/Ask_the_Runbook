@@ -23,8 +23,11 @@ from runbook.docs import Section
 CITATION = re.compile(r"\[(\w[\w.\- ]*#\d+)\]")
 NUMBER = re.compile(r"(?<![\w.#-])\d+(?:[.,]\d+)*")
 LIST_MARKER = re.compile(r"^\s*\d+[.)]\s+", re.MULTILINE)
+# The digit groups match what NUMBER accepts. Without them "1,200 ms" was read as the 200 that
+# followed the comma, so the answer's own 1200 had no span attached and a correct sentence was
+# reported as inventing a number, while the identical sentence without the comma passed.
 DURATION = re.compile(
-    r"(?<![\w.#-])(\d+(?:\.\d+)?)\s*"
+    r"(?<![\w.#-])(\d+(?:,\d{3})*(?:\.\d+)?)\s*"
     r"(ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?|w|weeks?)\b",
     re.IGNORECASE,
 )
@@ -69,7 +72,9 @@ def _unit(word: str) -> float:
 def durations(text: str) -> dict[str, set[float]]:
     """Each number that is a time span, mapped to its length in seconds ("5m" -> {"5": {300}})."""
     found: dict[str, set[float]] = {}
-    for value, unit in DURATION.findall(CITATION.sub(" ", text)):
+    for written, unit in DURATION.findall(CITATION.sub(" ", text)):
+        # Keyed the way numbers() writes it, since that is what the two are compared through.
+        value = written.replace(",", "")
         found.setdefault(value, set()).add(round(float(value) * _unit(unit), 3))
     return found
 
