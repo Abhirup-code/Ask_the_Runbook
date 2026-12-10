@@ -26,7 +26,8 @@ def test_eval_passes_and_fails_on_the_threshold(capsys):
     assert main(["eval"]) == 0
     out = capsys.readouterr().out
     assert "Retrieval hit@3:" in out and "Guard: 15/15" in out
-    assert main(["eval", "--min", "1.01"]) == 1
+    # 1.0 is the top of the range and above what retrieval actually scores, so it fails.
+    assert main(["eval", "--min", "1"]) == 1
 
 
 def test_eval_fails_when_the_guard_gets_one_wrong(tmp_path, capsys):
@@ -125,9 +126,12 @@ def test_lint_exits_one_and_names_the_problem(tmp_path, capsys):
 
 
 def test_lint_reads_a_folder_the_index_would_refuse(tmp_path, capsys):
-    # An empty folder is an error for every other command; lint is how you find out why.
-    assert main(["--docs", str(tmp_path), "lint"]) == 0
-    assert "No problems found" in capsys.readouterr().out
+    # An empty folder is an error for every other command; lint is how you find out why, so it
+    # has to name the reason rather than report that it found nothing wrong.
+    assert main(["--docs", str(tmp_path), "lint"]) == 1
+    out = capsys.readouterr().out
+    assert "No problems found" not in out
+    assert "no .md files here" in out
 
 
 def test_ask_json_says_whether_it_abstained(capsys):

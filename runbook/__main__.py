@@ -21,6 +21,35 @@ from runbook.search import Index
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def count(text: str) -> int:
+    """How many results to show. Zero sliced the list to nothing and the reply was then
+    "Nothing matched. The runbooks share no words with that question.", which blames the corpus
+    for what the flag did. A negative quietly dropped the last result instead."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be 1 or more, not {value}")
+    return value
+
+
+def fraction(text: str) -> float:
+    """A coverage figure, which is a share and not a percentage.
+
+    Out of range it was taken as given: --min-coverage 5, meaning 5% to anyone who did not read
+    the help, put the bar five times higher than any question can reach, so every one of them
+    came back "The runbooks don't cover this." The tool looked broken and said nothing about why.
+    """
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
+    if not 0 <= value <= 1:
+        raise argparse.ArgumentTypeError(f"must be a share between 0 and 1, not {value:g} (50% is 0.5)")
+    return value
+
+
 def as_json(question: str, result) -> dict:
     """The answer in a shape a chat bot or a script can use. Same rules: no answer without sources."""
 
@@ -60,7 +89,7 @@ def main(argv: list[str] | None = None, llm=None) -> int:
     ask.add_argument("--json", action="store_true", help="Print one JSON object, for a chat bot or a script")
     ask.add_argument(
         "--min-coverage",
-        type=float,
+        type=fraction,
         default=MIN_COVERAGE,
         help=f"Refuse below this much of the question's words (0 to 1, default {MIN_COVERAGE})",
     )
@@ -72,19 +101,25 @@ def main(argv: list[str] | None = None, llm=None) -> int:
     )
     find = sub.add_parser("search", help="Show the best matching sections (no LLM needed)")
     find.add_argument("query")
-    find.add_argument("-k", type=int, default=5, help="How many sections to show (default 5)")
+    find.add_argument("-k", type=count, default=5, help="How many sections to show (default 5)")
     find.add_argument("--why", action="store_true", help="Show the line that matched, words in CAPITALS")
     find.add_argument("--terms", action="store_true", help="Show which query words earned each score")
     ev = sub.add_parser("eval", help="Measure retrieval and the guard (no LLM needed)")
     ev.add_argument("--questions", default=str(ROOT / "evals" / "questions.jsonl"))
     ev.add_argument("--guard-cases", default=str(ROOT / "evals" / "guard_cases.jsonl"))
-    ev.add_argument("--min", type=float, default=0.0, help="Exit 1 if retrieval scores below this (0 to 1)")
+    ev.add_argument(
+        "--min", type=fraction, default=0.0, help="Exit 1 if retrieval scores below this (0 to 1)"
+    )
     sub.add_parser("lint", help="Check the runbooks for problems that hurt retrieval and citation")
     args = parser.parse_args(argv)
 
     # Linting reads the files itself: a folder worth linting may be one the index refuses.
     if args.command == "lint":
-        problems = lint.check(args.docs)
+        try:
+            problems = lint.check(args.docs)
+        except lint.NoRunbooks as exc:
+            print(exc, file=sys.stderr)
+            return 2
         print(lint.report(problems, args.docs))
         return 1 if problems else 0
 

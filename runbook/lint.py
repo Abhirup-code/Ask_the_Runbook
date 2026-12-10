@@ -14,6 +14,7 @@ from pathlib import Path
 
 from runbook.agent import BUDGET
 from runbook.docs import Section, parse, split
+from runbook.guard import CITATION
 
 SHORT = 80  # a section with less body than this rarely carries an answer on its own
 
@@ -39,16 +40,37 @@ def _empty_headings(stem: str, markdown: str, sections: list[Section]) -> list[P
     return found
 
 
+class NoRunbooks(ValueError):
+    """Raised when there is nothing at the given path to lint."""
+
+
 def check(folder: str | Path) -> list[Problem]:
     """Every problem in a folder of runbooks, in file order."""
+    # glob() on a path that is not there yields nothing and raises nothing, so a typo in --docs
+    # came back as "No problems found in /tpyo." and exit 0. A linter that passes a folder it
+    # never read is the one answer it must never give.
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise NoRunbooks(f"{folder} is not a folder, so there are no runbooks to check")
     problems: list[Problem] = []
-    for path in sorted(Path(folder).glob("*.md")):
+    if not any(folder.glob("*.md")):
+        # Every other command refuses an empty folder, and lint is how you find out why, so
+        # saying "No problems found" was the one reply that could not help.
+        problems.append(Problem(str(folder), "no .md files here, so there is nothing to search or cite"))
+    for path in sorted(folder.glob("*.md")):
         markdown = path.read_text(encoding="utf-8")
         sections = split(path.stem, markdown)
         problems += _empty_headings(path.stem, markdown, sections)
         if not sections:
             problems.append(Problem(path.name, "no sections at all, so nothing here can be found or cited"))
             continue
+        # Asked of the guard's own pattern rather than a second idea of what a name may hold, so
+        # the two cannot drift apart: a file the guard will not accept a citation for is one
+        # whose every answer gets rejected, and nothing else here would say why.
+        if not CITATION.fullmatch(f"[{sections[0].id}]"):
+            problems.append(
+                Problem(path.name, "the name cannot appear in a citation, so answers from it are rejected")
+            )
         if sections[0].doc == path.stem:
             problems.append(
                 Problem(path.name, "no '# Title' line, so it is named after the file in every citation")

@@ -64,18 +64,25 @@ def unanswerable(questions: list[dict]) -> list[dict]:
 
 
 DEPTH = 10  # how far down the ranking to look for the rank metrics
+UNCOVERED = "(not covered)"  # the document column for a question the runbooks do not answer
 
 
 def run(index: Index, questions: list[dict], k: int = 3) -> EvalResult:
     hits, misses, ranks, docs = 0, [], [], []
     for q in questions:
-        docs.append(q["expect"][0].split("#")[0])
+        # An empty expect list is a question the runbooks do not cover, which this file supports
+        # everywhere else: load_questions accepts one, unanswerable() selects them. Reaching
+        # straight into expect[0] meant run() alone raised IndexError on the obvious call,
+        # run(index, load_questions(path)), with nothing in the message to say which question.
+        docs.append(q["expect"][0].split("#")[0] if q["expect"] else UNCOVERED)
         ranked = [h.section.id for h in index.search(q["question"], k=max(k, DEPTH))]
         rank = next((n for n, i in enumerate(ranked, 1) if i in q["expect"]), None)
         ranks.append(rank)
         if rank is not None and rank <= k:
             hits += 1
-        else:
+        elif q["expect"]:
+            # A question with nothing to find cannot miss. Counting it as one would make the
+            # retrieval score drop as a team wrote down more of what it does not yet cover.
             misses.append((q["question"], q["expect"], ranked[:k]))
     return EvalResult(len(questions), hits, misses, tuple(ranks), tuple(docs))
 
