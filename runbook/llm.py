@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -57,6 +58,13 @@ class Ollama:
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as resp:  # noqa: S310 (scheme checked above)
                 data = json.load(resp)
+        except urllib.error.HTTPError as exc:
+            # An HTTPError is an OSError too, so an answer from Ollama was reported as not being
+            # able to reach it. The commonest one is a model that was never pulled, and the
+            # advice was to check that the server was running, which it was.
+            raise LLMError(self._refused(exc)) from exc
+        except json.JSONDecodeError as exc:
+            raise LLMError(f"{self.url} did not answer with JSON. Is that address Ollama?") from exc
         except OSError as exc:
             if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
                 raise LLMError(
@@ -68,6 +76,16 @@ class Ollama:
                 f"Could not reach Ollama at {self.url}: {exc}. Is `ollama serve` running?"
             ) from exc
         return parse(data)
+
+    def _refused(self, exc: urllib.error.HTTPError) -> str:
+        try:
+            said = str(json.load(exc)["error"])
+        except (OSError, ValueError, KeyError, TypeError):
+            said = exc.reason
+        message = f"Ollama answered with an error ({exc.code}): {said}."
+        if exc.code == 404 and "model" in said:
+            message += f" Download it with: ollama pull {self.model}"
+        return message
 
 
 def parse(data: dict) -> Reply:
