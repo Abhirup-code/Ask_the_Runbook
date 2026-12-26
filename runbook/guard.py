@@ -27,7 +27,7 @@ LIST_MARKER = re.compile(r"^\s*\d+[.)]\s+", re.MULTILINE)
 # followed the comma, so the answer's own 1200 had no span attached and a correct sentence was
 # reported as inventing a number, while the identical sentence without the comma passed.
 DURATION = re.compile(
-    r"(?<![\w.#-])(\d+(?:,\d{3})*(?:\.\d+)?)\s*"
+    r"(?<![\w.#-])(\d+(?:,\d{3})*(?:\.\d+)?)(?:\s*|-)"  # "30 days" and "30-day"
     r"(ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?|w|weeks?)\b",
     re.IGNORECASE,
 )
@@ -170,6 +170,17 @@ def check(answer: str, seen: dict[str, Section]) -> Verdict:
             if not (answer_spans.get(n) and answer_spans[n] <= source_spans)
         )
         invented.sort(key=lambda n: (len(n), n))
+        # The digits being there is not enough when they measured something else. "Under 300 ms"
+        # let "under 300 seconds" through, and "over 30 days" let "over 30 hours". A number the
+        # section also uses without a unit is left alone, because nothing says what it counts.
+        unitless = numbers(DURATION.sub(" ", sources))
+        changed = sorted(
+            n
+            for n, spans in answer_spans.items()
+            if n in numbers(sources) and n not in unitless and not spans <= source_spans
+        )
+        if changed:
+            problems.append(f"These times have a different unit in the cited sections: {', '.join(changed)}.")
         if invented:
             problems.append(f"These numbers are not in the cited sections: {', '.join(invented)}.")
         texts = [seen[c].text for c in cited]

@@ -114,3 +114,30 @@ def test_commands_reads_the_first_word_only():
         "Kubectl get pods",
         "helm list",
     ]
+
+
+TIMES = {
+    "t#0": Section("t#0", "SLOs", "Targets", "95% finish in under 300 ms, over a 30-day window. Keep 5 pods.")
+}
+
+
+def test_the_same_digits_with_another_unit_are_refused():
+    """300 was in the runbook, as milliseconds, and that was all the guard asked."""
+    for answer in ("Under 300 seconds [t#0].", "Measured over 30 hours [t#0]."):
+        verdict = check(answer, TIMES)
+        assert not verdict.ok, answer
+        assert "different unit" in verdict.problems[0]
+
+
+def test_the_same_length_of_time_still_passes_in_any_unit():
+    for answer in (
+        "Under 300 ms [t#0].",
+        "Under 0.3 seconds [t#0].",
+        "Over 30 days [t#0].",
+        "A 720-hour window [t#0].",
+    ):
+        assert check(answer, TIMES).ok, answer
+
+
+def test_a_number_the_runbook_uses_without_a_unit_is_not_judged_by_one():
+    assert check("Wait 5 minutes [t#0].", TIMES).ok
