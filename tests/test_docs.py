@@ -74,3 +74,13 @@ def test_a_hash_inside_a_title_is_kept():
 def test_every_heading_level_splits():
     md = "# D\n\n## A\n\na\n\n### B\n\nb\n\n#### C\n\nc\n\n##### E\n\ne\n\n###### F\n\nf\n"
     assert [s.title for s in split("r", md)] == ["A", "B", "C", "E", "F"]
+
+
+def test_a_fence_inside_a_longer_fence_does_not_end_it():
+    text = "# Doc\n\n## One\n\n````md\n```bash\n# a comment\n```\n# another\n````\n\n## Two\n\nBody."
+    assert [s.title for s in split("d", text)] == ["One", "Two"]
+
+
+def test_a_tilde_block_can_show_backticks():
+    text = "# Doc\n\n## One\n\n~~~\n```\n# a comment\n~~~\n\n## Two\n\nBody."
+    assert [s.title for s in split("d", text)] == ["One", "Two"]

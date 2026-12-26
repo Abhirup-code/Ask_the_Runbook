@@ -12,7 +12,7 @@ from pathlib import Path
 # retrieved context. The optional trailing run of #s is Markdown's closing sequence, and leaving
 # it on put "2. Check the causes ##" in a title that the index counts twice.
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$")
-FENCE = re.compile(r"^\s*(```|~~~)")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 
 
 @dataclass(frozen=True)
@@ -33,11 +33,17 @@ def parse(markdown: str) -> Iterator[tuple[int | None, str, str]]:
     apart about it. Lines starting with # inside fenced code blocks are comments (PromQL, shell),
     not headings.
     """
-    in_code = False
+    fence = ""  # the characters that opened the block we are in, or nothing outside one
     for line in markdown.splitlines():
-        if FENCE.match(line):
-            in_code = not in_code
-        match = None if in_code else HEADING.match(line)
+        mark = FENCE.match(line)
+        if mark and not fence:
+            fence = mark.group(1)
+        elif mark and mark.group(1).startswith(fence) and not mark.group(2).strip():
+            # Closed by the same character, at least as many of them, and nothing after. Any
+            # fence used to end any other, so a page showing a ``` block inside a ```` one came
+            # out of step and the shell comments after it were indexed as sections.
+            fence = ""
+        match = None if fence else HEADING.match(line)
         if match:
             yield len(match.group(1)), match.group(2), line
         else:
