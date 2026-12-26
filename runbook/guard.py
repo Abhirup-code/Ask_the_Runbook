@@ -93,14 +93,41 @@ def _spans(text: str) -> list[str]:
     return found
 
 
+# What can sit in front of a command without being one: a shell prompt, sudo and its kind, and
+# a variable set for the length of the call.
+PROMPT = re.compile(r"^(?:[$#%>]\s+)+")
+WRAPPERS = frozenset("sudo doas env time nohup exec watch xargs".split())
+ASSIGNMENT = re.compile(r"^\w+=\S*$")
+
+
+def _runs_a_command(line: str) -> bool:
+    """True when any part of a shell line, between its pipes and &&s, runs a known command.
+
+    Only the first word of the line was looked at, so putting anything in front was enough to
+    get past: `$ kubectl delete ns prod`, `sudo rm -rf /`, `cd / && rm -rf data`.
+    """
+    for part in re.split(r"&&|\|\||[;|&]", line):
+        parts = part.split()
+        while parts and (parts[0].lower() in WRAPPERS or ASSIGNMENT.match(parts[0]) or parts[0][0] == "-"):
+            parts.pop(0)
+        # A path to the tool is still the tool: /bin/rm.
+        if len(parts) > 1 and parts[0].lower().rsplit("/", 1)[-1] in COMMANDS:
+            return True
+    return False
+
+
+def _squeeze(span: str) -> str:
+    return PROMPT.sub("", " ".join(span.split()))
+
+
 def commands(text: str) -> list[str]:
-    """Code that starts with a command word, with its whitespace squeezed so that
-    `kubectl  rollout   undo` and `kubectl rollout undo` compare equal."""
+    """Code that runs a command, with its whitespace squeezed so that `kubectl  rollout   undo`
+    and `kubectl rollout undo` compare equal, and without a leading shell prompt."""
     found = []
     for span in _spans(text):
-        squeezed = " ".join(span.split())
+        squeezed = _squeeze(span)
         # A tool named on its own, "use `kubectl`", is a name and not something to run.
-        if len(squeezed.split()) > 1 and squeezed.split()[0].lower() in COMMANDS:
+        if _runs_a_command(squeezed):
             found.append(squeezed)
     return found
 
@@ -113,7 +140,7 @@ def _copied(command: str, source: str) -> bool:
     `kubectl delete pod web --dry-run=client` the version without the dry run.
     """
     for span in _spans(source):
-        written = " ".join(span.split())
+        written = _squeeze(span)
         if written == command or written.startswith(command + " #"):  # a trailing comment
             return True
     # Commands written as plain prose, which have to end where the sentence or the line does.
