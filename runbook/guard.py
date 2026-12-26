@@ -99,9 +99,27 @@ def commands(text: str) -> list[str]:
     found = []
     for span in _spans(text):
         squeezed = " ".join(span.split())
-        if squeezed and squeezed.split()[0].lower() in COMMANDS:
+        # A tool named on its own, "use `kubectl`", is a name and not something to run.
+        if len(squeezed.split()) > 1 and squeezed.split()[0].lower() in COMMANDS:
             found.append(squeezed)
     return found
+
+
+def _copied(command: str, source: str) -> bool:
+    """Whether the runbook has this command, whole.
+
+    Looking for it anywhere in the text let a command be cut short, and a shorter command is a
+    different one: from `rm -rf /tmp/cache/old` the guard accepted `rm -rf /tmp`, and from
+    `kubectl delete pod web --dry-run=client` the version without the dry run.
+    """
+    for span in _spans(source):
+        written = " ".join(span.split())
+        if written == command or written.startswith(command + " #"):  # a trailing comment
+            return True
+    # Commands written as plain prose, which have to end where the sentence or the line does.
+    prose = CODE_SPAN.sub(" ` ", CODE_FENCE.sub("\n", source))
+    whole = re.compile(rf"(?<![\w./-]){re.escape(command)}(?=[.,;:)]*(?:$|\s+[A-Z(]))")
+    return any(whole.search(" ".join(line.split())) for line in prose.splitlines())
 
 
 def check(answer: str, seen: dict[str, Section]) -> Verdict:
@@ -127,8 +145,8 @@ def check(answer: str, seen: dict[str, Section]) -> Verdict:
         invented.sort(key=lambda n: (len(n), n))
         if invented:
             problems.append(f"These numbers are not in the cited sections: {', '.join(invented)}.")
-        source_commands = {" ".join(sources.split())}
-        made_up = [c for c in commands(answer) if not any(c in s for s in source_commands)]
+        texts = [seen[c].text for c in cited]
+        made_up = [c for c in commands(answer) if not any(_copied(c, t) for t in texts)]
         if made_up:
             problems.append(
                 "These commands are not in the cited sections: "
