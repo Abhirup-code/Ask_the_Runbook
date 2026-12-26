@@ -48,7 +48,7 @@ def _cvc(word: str) -> bool:
 
 
 def stem(word: str) -> str:
-    """Steps 1a and 1b of the Porter stemmer: "alerts", "alerting" and "alerted" become "alert".
+    """Steps 1a to 1c of the Porter stemmer: "alerts", "alerting" and "alerted" become "alert".
 
     The point of the extra machinery over chopping suffixes off is the silent e. Cutting "ing"
     from "paging" leaves "pag", which matches neither "page" nor "pages", so a question about
@@ -82,6 +82,12 @@ def stem(word: str) -> str:
             word = word[:-1]  # "running" to "run", not "runn"
         elif _measure(word) == 1 and _cvc(word):
             word += "e"  # "pag" to "page", "fir" to "fire"
+
+    # Step 1c: a final y after a consonant becomes i. Step 1a turns "retries" into "retri", so
+    # without this it never met "retry", and nor did "queries" and "query" or "policies" and
+    # "policy". Words like "deploy" and "day" keep their y, since their plurals do.
+    if len(word) > 2 and word[-1] == "y" and word[-2] not in VOWELS:
+        word = word[:-1] + "i"
     return word
 
 

@@ -71,7 +71,7 @@ def test_double_s_and_short_words_are_not_stripped():
 
 
 def test_tokens_drop_stopwords_and_punctuation():
-    assert tokens("What is the p95 latency?") == ["p95", "latency"]
+    assert tokens("What is the p95 latency?") == ["p95", "latenci"]
 
 
 def test_the_matching_section_ranks_first():
@@ -192,3 +192,25 @@ def test_words_pairs_each_word_with_its_stem():
     from runbook.search import words
 
     assert words("The pages fired") == [("pages", "page"), ("fired", "fire")]
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("retry", "retries"),
+        ("retry", "retried"),
+        ("query", "queries"),
+        ("policy", "policies"),
+        ("deploy", "deploys"),
+        ("deploy", "deployed"),
+        ("day", "days"),
+    ],
+)
+def test_a_word_ending_in_y_meets_its_plural(one, other):
+    assert stem(one) == stem(other)
+
+
+def test_a_question_about_a_retry_finds_a_page_about_retries():
+    page = Section("a#0", "Doc", "Client settings", "Retries are capped at three.")
+    other = Section("b#0", "Doc", "Unrelated", "Nothing here.")
+    assert [h.section.id for h in Index([page, other]).search("retry policy")] == ["a#0"]
